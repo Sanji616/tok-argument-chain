@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TOK Argument Chain</title>
+  <style>
+    body { font-family: Georgia, serif; margin: 24px; background: #f7f4ee; color: #222; }
+    h1 { font-size: 1.4rem; margin: 0 0 8px; }
+    p { margin: 0 0 16px; }
+    .bar, .linkbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    button, select { font: inherit; padding: 6px 10px; }
+    #board { position: relative; min-height: 420px; border: 1px solid #ccc; background: #fff; }
+    svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .node { position: absolute; width: 180px; background: #fff; border: 2px solid #444; padding: 8px; }
+    .node.gap { border-color: #c0392b; background: #fdecea; }
+    .node small { display: block; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .04em; }
+    textarea { width: 100%; height: 64px; box-sizing: border-box; font: inherit; }
+    #warn { color: #c0392b; min-height: 1.2em; }
+  </style>
+</head>
+<body>
+  <h1>TOK Argument Chain</h1>
+  <p>Add premises, reasoning, and conclusions. Connect them. Gaps turn red.</p>
+  <div class="bar">
+    <button data-type="premise">Add premise</button>
+    <button data-type="reasoning">Add reasoning</button>
+    <button data-type="conclusion">Add conclusion</button>
+  </div>
+  <div class="linkbar">
+    <select id="from"></select>
+    <select id="to"></select>
+    <button id="connect">Connect</button>
+  </div>
+  <p id="warn"></p>
+  <div id="board"><svg id="lines"></svg></div>
+  <script>
+    const nodes = [];
+    const links = [];
+    let nextId = 1;
+    const board = document.getElementById("board");
+    const svg = document.getElementById("lines");
+    const warn = document.getElementById("warn");
+
+    function label(n) { return n.type + " " + n.id; }
+
+    function refreshSelects() {
+      for (const id of ["from", "to"]) {
+        const sel = document.getElementById(id);
+        sel.innerHTML = nodes.map(n => `<option value="${n.id}">${label(n)}</option>`).join("");
+      }
+    }
+
+    function gaps() {
+      return nodes.filter(n => {
+        if (n.type === "reasoning") return !links.some(l => l.to === n.id && nodes.find(x => x.id === l.from)?.type === "premise");
+        if (n.type === "conclusion") return !links.some(l => l.to === n.id && nodes.find(x => x.id === l.from)?.type === "reasoning");
+        return false;
+      });
+    }
+
+    function draw() {
+      board.querySelectorAll(".node").forEach(el => el.remove());
+      const bad = new Set(gaps().map(n => n.id));
+      warn.textContent = bad.size ? "Logical gap: a reasoning node needs a premise, and a conclusion needs reasoning." : "";
+      nodes.forEach(n => {
+        const el = document.createElement("div");
+        el.className = "node" + (bad.has(n.id) ? " gap" : "");
+        el.style.left = n.x + "px";
+        el.style.top = n.y + "px";
+        const tag = document.createElement("small");
+        tag.textContent = label(n);
+        const box = document.createElement("textarea");
+        box.value = n.text;
+        box.oninput = e => { n.text = e.target.value; };
+        el.append(tag, box);
+        board.appendChild(el);
+        n.el = el;
+      });
+      svg.innerHTML = links.map(l => {
+        const a = nodes.find(n => n.id === l.from);
+        const b = nodes.find(n => n.id === l.to);
+        if (!a || !b) return "";
+        return `<line x1="${a.x + 90}" y1="${a.y + 50}" x2="${b.x + 90}" y2="${b.y + 50}" stroke="#444" stroke-width="2" />`;
+      }).join("");
+      refreshSelects();
+    }
+
+    document.querySelectorAll("[data-type]").forEach(btn => {
+      btn.onclick = () => {
+        const type = btn.dataset.type;
+        const count = nodes.filter(n => n.type === type).length;
+        const x = type === "premise" ? 20 : type === "reasoning" ? 240 : 460;
+        nodes.push({ id: nextId++, type, text: "", x, y: 20 + count * 120 });
+        draw();
+      };
+    });
+
+    document.getElementById("connect").onclick = () => {
+      const from = Number(document.getElementById("from").value);
+      const to = Number(document.getElementById("to").value);
+      if (from && to && from !== to && !links.some(l => l.from === from && l.to === to)) links.push({ from, to });
+      draw();
+    };
+
+    draw();
+  </script>
+</body>
+</html>
