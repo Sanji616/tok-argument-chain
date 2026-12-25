@@ -1,0 +1,52 @@
+name: Maintain
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  maintain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Commit a small maintenance update every 72 hours
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+
+          stamp = Path(".maintenance")
+          now = datetime.now(timezone.utc)
+          if stamp.exists():
+              last = datetime.fromisoformat(stamp.read_text().strip())
+              if now - last < timedelta(hours=72):
+                  print("Last maintenance was less than 72 hours ago; skipping.")
+                  raise SystemExit(0)
+
+          stamp.write_text(now.replace(microsecond=0).isoformat() + "\n")
+          readme = Path("README.md")
+          text = readme.read_text()
+          marker = "\n## Maintenance\n"
+          note = marker + "\nLast automated maintenance: " + now.strftime("%Y-%m-%d %H:%M") + " UTC.\n"
+          if marker in text:
+              text = text.split(marker)[0].rstrip() + "\n" + note
+          else:
+              text = text.rstrip() + "\n" + note
+          readme.write_text(text)
+          print("Updated maintenance note.")
+          PY
+      - name: Commit maintenance update
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md .maintenance
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "Maintain project notes"
+          git push
